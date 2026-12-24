@@ -3,71 +3,97 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>FootGol 3D - 11v11 Power-Up</title>
+  <title>Clash 3D Arena</title>
   <style>
     * { box-sizing: border-box; user-select: none; }
-    body { margin: 0; overflow: hidden; background: #0b1622; font-family: system-ui, -apple-system, sans-serif; color: #fff; }
-    canvas { display: block; }
+    body { margin: 0; overflow: hidden; background: #1a2e1a; font-family: system-ui, -apple-system, sans-serif; color: #fff; }
+    canvas { display: block; cursor: crosshair; }
 
-    #hud {
+    #top-hud {
       position: fixed; top: 12px; left: 50%; transform: translateX(-50%);
-      display: flex; align-items: center; gap: 18px;
-      background: rgba(10, 18, 30, 0.85); backdrop-filter: blur(6px);
-      padding: 8px 22px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.2);
-      box-shadow: 0 6px 24px rgba(0,0,0,0.5); z-index: 10;
+      display: flex; align-items: center; gap: 16px;
+      background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(6px);
+      padding: 8px 20px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.2);
+      font-weight: 800; z-index: 10;
     }
-    .team { font-weight: 800; font-size: 18px; letter-spacing: 1px; }
     .blue { color: #38bdf8; }
     .red { color: #f87171; }
-    .score { font-size: 26px; font-weight: 900; min-width: 72px; text-align: center; }
 
-    #powerup-badge {
-      position: fixed; top: 72px; left: 50%; transform: translateX(-50%);
-      padding: 6px 16px; border-radius: 999px; font-weight: 800; font-size: 14px;
-      background: rgba(255,255,255,0.15); border: 1px solid rgba(255,255,255,0.3);
-      display: none; z-index: 10; text-transform: uppercase; letter-spacing: 1px;
+    #bottom-hud {
+      position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+      display: flex; flex-direction: column; align-items: center; gap: 8px;
+      z-index: 10;
+    }
+    #elixir-bar-wrap {
+      width: 320px; height: 20px; background: rgba(15, 23, 42, 0.9);
+      border-radius: 999px; border: 2px solid #a855f7; overflow: hidden; position: relative;
+    }
+    #elixir-fill {
+      height: 100%; width: 50%; background: linear-gradient(90deg, #9333ea, #e879f9);
+      transition: width 0.1s linear;
+    }
+    #elixir-text {
+      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      font-size: 12px; font-weight: 900; text-shadow: 0 1px 3px #000;
     }
 
-    #goal-banner {
-      position: fixed; top: 42%; left: 50%; transform: translate(-50%, -50%) scale(0.8);
-      font-size: 68px; font-weight: 900; letter-spacing: 6px;
-      text-shadow: 0 6px 30px rgba(0,0,0,0.8); opacity: 0; pointer-events: none;
-      transition: opacity 0.2s, transform 0.2s; z-index: 20;
+    #cards { display: flex; gap: 10px; }
+    .card {
+      width: 82px; padding: 8px 6px; border-radius: 12px;
+      background: rgba(15, 23, 42, 0.92); border: 2px solid #475569;
+      text-align: center; cursor: pointer; transition: transform 0.1s, border-color 0.1s;
     }
-    #goal-banner.show { opacity: 1; transform: translate(-50%, -50%) scale(1.05); }
-
-    #controls {
-      position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
-      background: rgba(10, 18, 30, 0.75); padding: 6px 16px; border-radius: 10px;
-      font-size: 12px; color: #cbd5e1; border: 1px solid rgba(255,255,255,0.15); z-index: 10;
+    .card:hover { transform: translateY(-4px); }
+    .card.selected { border-color: #facc15; transform: translateY(-8px); box-shadow: 0 0 16px rgba(250, 204, 21, 0.6); }
+    .card.disabled { opacity: 0.45; }
+    .card-emoji { font-size: 26px; line-height: 1.2; }
+    .card-name { font-size: 11px; font-weight: 700; margin-top: 2px; }
+    .card-cost {
+      display: inline-block; margin-top: 4px; padding: 1px 7px; border-radius: 999px;
+      background: #9333ea; font-size: 11px; font-weight: 900;
     }
-    #controls b { color: #fff; }
 
+    #end-banner {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.65);
+      display: none; flex-direction: column; align-items: center; justify-content: center;
+      gap: 16px; z-index: 30;
+    }
+    #end-banner h1 { font-size: 54px; margin: 0; text-shadow: 0 4px 20px #000; }
+    #end-banner button {
+      padding: 12px 28px; font-size: 18px; font-weight: 800; border: none; border-radius: 999px;
+      background: #38bdf8; color: #0f172a; cursor: pointer;
+    }
     #error-box {
       position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
-      background: rgba(185, 28, 28, 0.95); color: #fff; padding: 16px 22px;
-      border-radius: 12px; max-width: 90%; font-family: monospace; font-size: 13px;
-      display: none; z-index: 100; border: 2px solid #fca5a5;
+      background: rgba(185, 28, 28, 0.95); padding: 16px 22px; border-radius: 12px;
+      font-family: monospace; font-size: 13px; display: none; z-index: 100;
     }
   </style>
 </head>
 <body>
 
-  <div id="hud">
-    <span class="team blue">BLU</span>
-    <span class="score" id="score-text">0 - 0</span>
-    <span class="team red">ROSSI</span>
+  <div id="top-hud">
+    <span class="blue">TU: <span id="blue-crowns">0</span> 👑</span>
+    <span id="timer">03:00</span>
+    <span class="red">CPU: <span id="red-crowns">0</span> 👑</span>
   </div>
-  <div id="powerup-badge"></div>
-  <div id="goal-banner">GOL!</div>
-  <div id="controls">
-    <b>WASD / Frecce:</b> Muovi &nbsp;|&nbsp; <b>SPAZIO:</b> Tira &nbsp;|&nbsp; <b>Q:</b> Cambia giocatore
+
+  <div id="bottom-hud">
+    <div id="elixir-bar-wrap">
+      <div id="elixir-fill"></div>
+      <div id="elixir-text">5 / 10</div>
+    </div>
+    <div id="cards"></div>
   </div>
+
+  <div id="end-banner">
+    <h1 id="end-title">VITTORIA!</h1>
+    <button onclick="location.reload()">Gioca ancora</button>
+  </div>
+
   <div id="error-box"></div>
 
-  <!-- Three.js dal CDN -->
   <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
-  <!-- Logica del gioco separata -->
   <script src="app.js"></script>
 </body>
 </html>
