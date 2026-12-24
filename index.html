@@ -2,13 +2,61 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8">
-  <title>Il mio Gioco 3D</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FootGol 3D - 11v11 Power-Up</title>
   <style>
-    body { margin: 0; overflow: hidden; background: #111; }
+    * { box-sizing: border-box; user-select: none; }
+    body { margin: 0; overflow: hidden; background: #0b1622; font-family: system-ui, -apple-system, sans-serif; color: #fff; }
     canvas { display: block; }
+
+    #hud {
+      position: fixed; top: 12px; left: 50%; transform: translateX(-50%);
+      display: flex; align-items: center; gap: 18px;
+      background: rgba(10, 18, 30, 0.82); backdrop-filter: blur(6px);
+      padding: 8px 22px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.18);
+      box-shadow: 0 6px 24px rgba(0,0,0,0.45); z-index: 10;
+    }
+    .team { font-weight: 800; font-size: 18px; letter-spacing: 1px; }
+    .blue { color: #38bdf8; }
+    .red { color: #f87171; }
+    .score { font-size: 26px; font-weight: 900; min-width: 72px; text-align: center; }
+
+    #powerup-badge {
+      position: fixed; top: 72px; left: 50%; transform: translateX(-50%);
+      padding: 6px 16px; border-radius: 999px; font-weight: 800; font-size: 14px;
+      background: rgba(255,255,255,0.15); border: 1px solid rgba(255,255,255,0.3);
+      display: none; z-index: 10; text-transform: uppercase; letter-spacing: 1px;
+    }
+
+    #goal-banner {
+      position: fixed; top: 42%; left: 50%; transform: translate(-50%, -50%) scale(0.8);
+      font-size: 68px; font-weight: 900; letter-spacing: 6px;
+      text-shadow: 0 6px 30px rgba(0,0,0,0.8); opacity: 0; pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s; z-index: 20;
+    }
+    #goal-banner.show { opacity: 1; transform: translate(-50%, -50%) scale(1.05); }
+
+    #controls {
+      position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
+      background: rgba(10, 18, 30, 0.7); padding: 6px 16px; border-radius: 10px;
+      font-size: 12px; color: #cbd5e1; border: 1px solid rgba(255,255,255,0.12); z-index: 10;
+    }
+    #controls b { color: #fff; }
   </style>
 </head>
 <body>
+
+  <div id="hud">
+    <span class="team blue">BLU</span>
+    <span class="score" id="score-text">0 - 0</span>
+    <span class="team red">ROSSI</span>
+  </div>
+  <div id="powerup-badge"></div>
+  <div id="goal-banner">GOL!</div>
+  <div id="controls">
+    <b>WASD / Frecce:</b> Muovi &nbsp;|&nbsp; <b>SPAZIO:</b> Tira &nbsp;|&nbsp; <b>Q:</b> Cambia giocatore
+  </div>
+
   <script type="importmap">
     {
       "imports": {
@@ -16,40 +64,154 @@
       }
     }
   </script>
+
   <script type="module">
     import * as THREE from 'three';
 
+    // --- COSTANTI CAMPO ---
+    const FIELD_W = 100; // X (da -50 a +50)
+    const FIELD_H = 64;  // Z (da -32 a +32)
+    const GOAL_W = 14;   // Larghezza porta (lungo Z)
+    const GOAL_DEPTH = 4;
+    const HALF_W = FIELD_W / 2;
+    const HALF_H = FIELD_H / 2;
+
+    // --- SCENA, CAMERA, RENDERER ---
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-    camera.position.z = 5;
+    scene.background = new THREE.Color(0x0b1622);
+    scene.fog = new THREE.Fog(0x0b1622, 85, 190);
+
+    const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 300);
+    camera.position.set(0, 48, 56);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
     document.body.appendChild(renderer.domElement);
 
-    const light = new THREE.DirectionalLight(0xffffff, 2);
-    light.position.set(2, 3, 4);
-    scene.add(light);
-    scene.add(new THREE.AmbientLight(0x404040));
+    // --- LUCI ---
+    scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.15);
+    sun.position.set(30, 60, 40);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.left = -65;
+    sun.shadow.camera.right = 65;
+    sun.shadow.camera.top = 50;
+    sun.shadow.camera.bottom = -50;
+    scene.add(sun);
 
-    const geometry = new THREE.BoxGeometry(2, 2, 2);
-    const material = new THREE.MeshStandardMaterial({ color: 0x00aaff });
-    const cube = new THREE.Mesh(geometry, material);
-    scene.add(cube);
+    // --- CAMPO CON STRISCE ---
+    const pitchCanvas = document.createElement('canvas');
+    pitchCanvas.width = 1024; pitchCanvas.height = 640;
+    const ctx = pitchCanvas.getContext('2d');
+    for (let i = 0; i < 12; i++) {
+      ctx.fillStyle = i % 2 === 0 ? '#1f7a3d' : '#1b6b35';
+      ctx.fillRect((i * 1024) / 12, 0, 1024 / 12 + 1, 640);
+    }
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(10, 10, 1004, 620);
+    ctx.beginPath(); ctx.moveTo(512, 10); ctx.lineTo(512, 630); ctx.stroke();
+    ctx.beginPath(); ctx.arc(512, 320, 80, 0, Math.PI * 2); ctx.stroke();
+    // Aree di rigore
+    ctx.strokeRect(10, 170, 150, 300);
+    ctx.strokeRect(864, 170, 150, 300);
 
-    window.addEventListener('resize', () => {
-      camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(window.innerWidth, window.innerHeight);
+    const pitchTex = new THREE.CanvasTexture(pitchCanvas);
+    const pitch = new THREE.Mesh(
+      new THREE.PlaneGeometry(FIELD_W, FIELD_H),
+      new THREE.MeshStandardMaterial({ map: pitchTex, roughness: 0.9 })
+    );
+    pitch.rotation.x = -Math.PI / 2;
+    pitch.receiveShadow = true;
+    scene.add(pitch);
+
+    // Porte
+    function createGoal(xSide) {
+      const group = new THREE.Group();
+      const postMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 });
+      const netMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0, wireframe: true, transparent: true, opacity: 0.45 });
+
+      const postGeo = new THREE.CylinderGeometry(0.28, 0.28, 4.5, 8);
+      const p1 = new THREE.Mesh(postGeo, postMat);
+      p1.position.set(xSide * HALF_W, 2.25, -GOAL_W / 2);
+      const p2 = new THREE.Mesh(postGeo, postMat);
+      p2.position.set(xSide * HALF_W, 2.25, GOAL_W / 2);
+      const cross = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, GOAL_W, 8), postMat);
+      cross.rotation.x = Math.PI / 2;
+      cross.position.set(xSide * HALF_W, 4.5, 0);
+
+      const net = new THREE.Mesh(new THREE.BoxGeometry(GOAL_DEPTH, 4.5, GOAL_W), netMat);
+      net.position.set(xSide * (HALF_W + GOAL_DEPTH / 2), 2.25, 0);
+
+      group.add(p1, p2, cross, net);
+      scene.add(group);
+    }
+    createGoal(-1); // Porta Blu (sinistra)
+    createGoal(1);  // Porta Rossa (destra)
+
+    // --- PALLA ---
+    const BASE_BALL_RADIUS = 0.85;
+    const ballMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, emissive: 0x000000 });
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(BASE_BALL_RADIUS, 20, 20), ballMat);
+    ball.castShadow = true;
+    ball.position.set(0, BASE_BALL_RADIUS, 0);
+    scene.add(ball);
+    const ballVel = new THREE.Vector3();
+
+    // --- PEDANE POWER-UP ---
+    const POWER_TYPES = [
+      { id: 'turbo',  label: '⚡ TURBO!',           color: 0xfacc15, duration: 7 },
+      { id: 'magnet', label: '🧲 PALLA MAGNETICA!', color: 0x22d3ee, duration: 7 },
+      { id: 'giant',  label: '🔵 PALLA GIGANTE!',   color: 0xc084fc, duration: 8 },
+      { id: 'fire',   label: '🔥 PALLA INFUOCATA!', color: 0xf97316, duration: 8 }
+    ];
+
+    const padCoords = [
+      [-18, -16], [18, 16], [-18, 16], [18, -16], [0, -22], [0, 22]
+    ];
+    const pads = padCoords.map(([x, z], idx) => {
+      const type = POWER_TYPES[idx % POWER_TYPES.length];
+      const padMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.2, 2.2, 0.25, 24),
+        new THREE.MeshStandardMaterial({ color: type.color, emissive: type.color, emissiveIntensity: 0.65 })
+      );
+      padMesh.position.set(x, 0.13, z);
+      scene.add(padMesh);
+      return { mesh: padMesh, x, z, type, active: true, respawnTimer: 0 };
     });
 
-    function animate() {
-      requestAnimationFrame(animate);
-      cube.rotation.x += 0.01;
-      cube.rotation.y += 0.015;
-      renderer.render(scene, camera);
-    }
-    animate();
-  </script>
-</body>
-</html>
+    // --- GIOCATORI (11 vs 11) ---
+    const formationOffsets = [
+      [-45, 0],    // GK
+      [-33, -18], [-33, -6], [-33, 6], [-33, 18], // DIF
+      [-18, -20], [-18, -7], [-18, 7], [-18, 20], // CEN
+      [-6, -9], [-6, 9]                           // ATT
+    ];
+
+    const players = [];
+    const selectorRing = new THREE.Mesh(
+      new THREE.RingGeometry(1.15, 1.55, 24),
+      new THREE.MeshBasicMaterial({ color: 0xfef08a, side: THREE.DoubleSide })
+    );
+    selectorRing.rotation.x = -Math.PI / 2;
+    selectorRing.position.y = 0.08;
+    scene.add(selectorRing);
+
+    function createPlayer(team, homeX, homeZ, index) {
+      const group = new THREE.Group();
+      const bodyColor = team === 'blue' ? 0x0284c7 : 0xdc2626;
+      const body = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.65, 1.3, 6, 12),
+        new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.45 })
+      );
+      body.position.y = 1.3;
+      body.castShadow = true;
+
+      const head = new THREE.Mesh(
+        new THREE.SphereGeometry(0.5, 12, 12),
+        new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.6 })
+      );
+      head.position.y = 2.65;
+      head.castShadow = true;
